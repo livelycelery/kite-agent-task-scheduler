@@ -4,6 +4,12 @@ import { X402PaymentHandler } from "../src/x402/client";
 import { X402PaymentRequirement } from "../src/types";
 import { OperationRecord } from "../src/types";
 
+/**
+ * Builds a deterministic x402 payment requirement for the given payer account.
+ *
+ * @param accountAddress - The payer account address used to scope the requirement.
+ * @returns A payment requirement valid for the kite-testnet network with a short expiry window.
+ */
 function buildRequirement(accountAddress: string): X402PaymentRequirement {
   return {
     scheme: "x402",
@@ -17,15 +23,32 @@ function buildRequirement(accountAddress: string): X402PaymentRequirement {
   };
 }
 
+/**
+ * Asserts that an operation record is in the PENDING state and has a generated id.
+ *
+ * @param op - The operation record to validate.
+ */
 function assertPendingOperation(op: OperationRecord): void {
   assert.strictEqual(op.status, "PENDING");
   assert.ok(op.id.startsWith("op_"));
 }
 
+/**
+ * Asserts that an operation record has transitioned to the VERIFIED state.
+ *
+ * @param op - The operation record to validate.
+ */
 function assertVerifiedOperation(op: OperationRecord): void {
   assert.strictEqual(op.status, "VERIFIED");
 }
 
+/**
+ * Runs the end-to-end test suite for the kite-agent-task-scheduler engine:
+ * 1. Submits an unpaid operation and expects a PENDING record.
+ * 2. Generates and verifies an x402 receipt for a payment requirement.
+ * 3. Submits a paid operation with the receipt and expects a VERIFIED record.
+ * 4. Confirms aggregate stats reflect both records.
+ */
 function runTests() {
   console.log("Running test suite for kite-agent-task-scheduler...");
 
@@ -40,11 +63,11 @@ function runTests() {
   const engine = new AgentTaskScheduler(config, "mock-private-key-12345");
   engine.initialize();
 
-  // Test 1: Operation processing
+  // Test 1: Operation processing without payment should yield a PENDING record.
   const op = engine.processOperation({ action: "test_inference", query: "kite-protocol" });
   assertPendingOperation(op);
 
-  // Test 2: x402 receipt generation & verification
+  // Test 2: x402 receipt generation & verification against the requirement.
   const handler = new X402PaymentHandler("test-key", config.accountAddress);
   const requirement = buildRequirement(config.accountAddress);
 
@@ -52,10 +75,11 @@ function runTests() {
   assert.strictEqual(receipt.payer, config.accountAddress);
   assert.ok(handler.verifyReceipt(receipt, requirement));
 
-  // Test 3: Verified operation processing
+  // Test 3: Verified operation processing with a valid receipt yields a VERIFIED record.
   const verifiedOp = engine.processOperation({ action: "paid_execution" }, receipt);
   assertVerifiedOperation(verifiedOp);
 
+  // Test 4: Aggregate stats should reflect both the pending and verified records.
   const stats = engine.getStats();
   assert.strictEqual(stats.totalRecords, 2);
   assert.strictEqual(stats.verifiedCount, 1);
