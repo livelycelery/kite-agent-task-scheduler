@@ -53,3 +53,30 @@ export class AgentTaskScheduler {
     return record.status === "VERIFIED";
   }
 }
+
+/**
+ * Edge-case assertion: an empty payload must still produce a stable digest
+ * (sha256 of the serialized empty object) and a retrievable PENDING record.
+ */
+export function assertEmptyPayloadDigest(): void {
+  const scheduler = new AgentTaskScheduler(
+    {
+      agentId: "test-agent",
+      accountAddress: "0x0000000000000000000000000000000000000000",
+    } as AgentConfig,
+    "0x" + "1".repeat(64),
+  );
+
+  const record = scheduler.processOperation({});
+  const expectedDigest = crypto.createHash("sha256").update("{}").digest("hex");
+
+  if (record.payloadDigest !== expectedDigest) {
+    throw new Error(`Expected empty payload digest ${expectedDigest}, got ${record.payloadDigest}`);
+  }
+  if (record.status !== "PENDING") {
+    throw new Error(`Expected PENDING status for receipt-less operation, got ${record.status}`);
+  }
+  if (scheduler.getRecord(record.id) !== record) {
+    throw new Error("Expected record to be retrievable via getRecord");
+  }
+}
