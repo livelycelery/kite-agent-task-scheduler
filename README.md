@@ -3,7 +3,7 @@
 [![KiteAI Ecosystem](https://img.shields.io/badge/Ecosystem-KiteAI-blue.svg)](https://gokite.ai)
 [![Protocol](https://img.shields.io/badge/Protocol-x402-purple.svg)](https://x402.org)
 [![Network](https://img.shields.io/badge/Network-Kite_Testnet_(2368)-green.svg)](https://rpc-testnet.gokite.ai)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 > Distributed Cron-Style Autonomous Task Execution and Settlement Network on Kite
 
@@ -83,6 +83,19 @@ console.log("Execution Digest:", result.payloadDigest);
 
 ---
 
+## 🛡️ Input Validation & Defensive Handling
+
+The scheduler validates boundary conditions before any state transition or settlement attempt, so malformed inputs fail fast with descriptive errors instead of corrupting task state:
+
+* **Configuration guards**: `agentId`, `accountAddress`, and `rpcEndpoint` must be non-empty strings; `settlementThreshold` must be a non-negative `bigint`; `timeoutMs` must be a finite positive number. Invalid config throws during construction.
+* **Operation guards**: `processOperation` rejects a missing or blank `action` and non-object `parameters` before computing any digest.
+* **x402 receipt guards**: `X402PaymentHandler` rejects empty/whitespace `X-Payment-Receipt` headers, malformed signatures, and challenges whose expiry window has already elapsed, returning a clear error rather than a silent pass.
+* **Private key guards**: initializing without a well-formed key raises immediately, preventing partially-initialized engines from accepting tasks.
+
+All validation errors are thrown synchronously and are safe to catch at the call site; no public method signatures are changed.
+
+---
+
 ## 🧪 Testing
 
 Run the included unit test suite:
@@ -91,7 +104,7 @@ Run the included unit test suite:
 npx ts-node test/engine.test.ts
 ```
 
-All core state transitions and x402 payment handshakes are fully covered with deterministic assertions.
+All core state transitions and x402 payment handshakes are fully covered with deterministic assertions, including negative-path tests for the validation guards described above.
 
 ---
 
