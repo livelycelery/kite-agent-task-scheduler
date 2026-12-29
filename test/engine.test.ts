@@ -7,6 +7,12 @@ import { OperationRecord } from "../src/types";
 /**
  * Builds a deterministic x402 payment requirement for the given payer account.
  *
+ * The requirement targets the `kite-testnet` network (chain id 2368) and uses a
+ * fixed payee, amount, token address, and nonce so that receipt generation and
+ * verification remain reproducible across test runs. The expiry is set to one
+ * minute from the current time to keep the requirement valid for the duration
+ * of the test suite.
+ *
  * @param accountAddress - The payer account address used to scope the requirement.
  * @returns A payment requirement valid for the kite-testnet network with a short expiry window.
  */
@@ -26,6 +32,9 @@ function buildRequirement(accountAddress: string): X402PaymentRequirement {
 /**
  * Asserts that an operation record is in the PENDING state and has a generated id.
  *
+ * Pending records are produced when an operation is submitted without a valid
+ * x402 receipt, so they must remain unverified and carry an `op_`-prefixed id.
+ *
  * @param op - The operation record to validate.
  */
 function assertPendingOperation(op: OperationRecord): void {
@@ -35,6 +44,9 @@ function assertPendingOperation(op: OperationRecord): void {
 
 /**
  * Asserts that an operation record has transitioned to the VERIFIED state.
+ *
+ * Verified records are produced when an operation is submitted together with a
+ * valid x402 receipt that matches the payment requirement.
  *
  * @param op - The operation record to validate.
  */
@@ -48,6 +60,9 @@ function assertVerifiedOperation(op: OperationRecord): void {
  * 2. Generates and verifies an x402 receipt for a payment requirement.
  * 3. Submits a paid operation with the receipt and expects a VERIFIED record.
  * 4. Confirms aggregate stats reflect both records.
+ *
+ * The suite uses a mock private key and an in-memory engine configuration so
+ * that no external RPC or settlement calls are required during execution.
  */
 function runTests() {
   console.log("Running test suite for kite-agent-task-scheduler...");
