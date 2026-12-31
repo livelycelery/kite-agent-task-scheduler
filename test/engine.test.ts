@@ -30,6 +30,23 @@ function buildRequirement(accountAddress: string): X402PaymentRequirement {
 }
 
 /**
+ * Builds an x402 payment requirement whose expiry is already in the past.
+ *
+ * Used to exercise the boundary check that rejects receipts presented against
+ * an expired requirement, ensuring verification fails closed on stale payments.
+ *
+ * @param accountAddress - The payer account address used to scope the requirement.
+ * @returns A payment requirement that is expired at the time of creation.
+ */
+function buildExpiredRequirement(accountAddress: string): X402PaymentRequirement {
+  return {
+    ...buildRequirement(accountAddress),
+    nonce: "nonce-expired",
+    expiry: Date.now() - 1000,
+  };
+}
+
+/**
  * Asserts that an operation record is in the PENDING state and has a generated id.
  *
  * Pending records are produced when an operation is submitted without a valid
@@ -58,8 +75,9 @@ function assertVerifiedOperation(op: OperationRecord): void {
  * Runs the end-to-end test suite for the kite-agent-task-scheduler engine:
  * 1. Submits an unpaid operation and expects a PENDING record.
  * 2. Generates and verifies an x402 receipt for a payment requirement.
- * 3. Submits a paid operation with the receipt and expects a VERIFIED record.
- * 4. Confirms aggregate stats reflect both records.
+ * 3. Confirms a receipt presented against an expired requirement is rejected.
+ * 4. Submits a paid operation with the receipt and expects a VERIFIED record.
+ * 5. Confirms aggregate stats reflect both records.
  *
  * The suite uses a mock private key and an in-memory engine configuration so
  * that no external RPC or settlement calls are required during execution.
@@ -90,11 +108,19 @@ function runTests() {
   assert.strictEqual(receipt.payer, config.accountAddress);
   assert.ok(handler.verifyReceipt(receipt, requirement));
 
-  // Test 3: Verified operation processing with a valid receipt yields a VERIFIED record.
+  // Test 3: A receipt must not verify against an expired requirement.
+  const expiredRequirement = buildExpiredRequirement(config.accountAddress);
+  assert.strictEqual(
+    handler.verifyReceipt(receipt, expiredRequirement),
+    false,
+    "receipt should not verify against an expired payment requirement",
+  );
+
+  // Test 4: Verified operation processing with a valid receipt yields a VERIFIED record.
   const verifiedOp = engine.processOperation({ action: "paid_execution" }, receipt);
   assertVerifiedOperation(verifiedOp);
 
-  // Test 4: Aggregate stats should reflect both the pending and verified records.
+  // Test 5: Aggregate stats should reflect both the pending and verified records.
   const stats = engine.getStats();
   assert.strictEqual(stats.totalRecords, 2);
   assert.strictEqual(stats.verifiedCount, 1);
