@@ -22,8 +22,7 @@ export class AgentTaskScheduler {
 
   public processOperation(payload: Record<string, unknown>, receipt?: X402Receipt): ExecutionRecord {
     const id = `op_${crypto.randomBytes(8).toString("hex")}`;
-    const payloadStr = JSON.stringify(payload);
-    const digest = crypto.createHash("sha256").update(payloadStr).digest("hex");
+    const digest = this.computePayloadDigest(payload);
 
     const record: ExecutionRecord = {
       id,
@@ -51,6 +50,10 @@ export class AgentTaskScheduler {
 
   private isVerified(record: ExecutionRecord): boolean {
     return record.status === "VERIFIED";
+  }
+
+  private computePayloadDigest(payload: Record<string, unknown>): string {
+    return crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   }
 }
 
